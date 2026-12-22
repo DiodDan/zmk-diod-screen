@@ -1,6 +1,6 @@
 """Render tools/preview.c frames: PNG at 1:1 and 6x, a montage and GIFs (with ffmpeg).
 Usage: python3 tools/preview.py [out_dir]     (default build/preview)
-       python3 tools/preview.py --docs        (also refresh the README images in docs/)"""
+       python3 tools/preview.py --docs        (also refresh docs/screens.gif for the README)"""
 import shutil, subprocess as sp, sys, tempfile, zlib, struct
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as t:
     sp.run(['cc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-Isrc', 'tools/preview.c',
             'src/diod_render.c', 'src/diod_font.c', '-o', exe], cwd=root, check=True)
     lines = sp.check_output([exe]).decode().splitlines()
-ON, OFF, GRID, BG = b'\xe8\xf4\xff', b'\x05\x08\x10', b'\x16\x1b\x26', b'\x30\x30\x34'
+ON, OFF, GRID, BG = b'\xe6\xf3\xff', b'\x02\x03\x05', b'\x16\x1b\x26', b'\x14\x12\x1e'
 def write(path, px):
     h, w = len(px), len(px[0])
     raw = b''.join(b'\x00' + b''.join(r) for r in px)
@@ -50,7 +50,7 @@ for n in stills:
 montage([frames[n] for n in stills], out / 'montage.png', k=4)
 def seq(prefix):
     return [frames[n] for n in sorted(n for n in frames if n.startswith(prefix))]
-def gif(columns, path, k=4):
+def gif(columns, path, k=4, gap=16):
     ff = shutil.which('ffmpeg')
     if not ff:
         return
@@ -58,7 +58,7 @@ def gif(columns, path, k=4):
     columns = [c + [c[-1]] * (n - len(c)) for c in columns]
     with tempfile.TemporaryDirectory() as t:
         for j in range(n):
-            montage([c[j] for c in columns], Path(t) / f'{j:04d}.png', k)
+            montage([c[j] for c in columns], Path(t) / f'{j:04d}.png', k, gap)
         sp.run([ff, '-loglevel', 'error', '-y', '-framerate', '25', '-i', f'{t}/%04d.png',
                 '-vf', 'split[a][b];[a]palettegen=max_colors=8[p];[b][p]paletteuse',
                 '-loop', '0', str(path)], check=True)
@@ -69,8 +69,10 @@ gif([seq('seq-robot-')], out / 'robot.gif', k=5)
 gif([seq('seq-stats-')], out / 'stats.gif', k=5)
 gif([seq('seq-saverL-'), seq('seq-saverR-')], out / 'screensaver.gif')
 gif([seq('seq-eclipseL-'), seq('seq-eclipseR-')], out / 'eclipse.gif')
+def looped(prefix, n):
+    c = seq(prefix)
+    return [c[j % len(c)] for j in range(n)]
 if docs:
     (root / 'docs').mkdir(exist_ok=True)
-    for n in ('montage.png', 'boot.gif', 'layers.gif', 'mods.gif', 'robot.gif', 'stats.gif', 'screensaver.gif', 'eclipse.gif'):
-        shutil.copy(out / n, root / 'docs' / n)
+    gif([looped(f'seq-{p}-', 280) for p in ('bootL', 'layers', 'robot', 'stats', 'saverR', 'eclipseR')], root / 'docs/screens.gif', k=3, gap=20)
 print('wrote', out)
