@@ -119,12 +119,6 @@ static int ease(int p) {
 static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 static bool dither_keep(int x, int y, int level) { return BAYER[y & 3][x & 3] < level; }
 
-#define STUBS_TOP_RIGHT 114
-
-/* The thorned letters, 19 rows apart, from just under the connection row to the
- * bottom edge. */
-#define RUNES_TOP 51
-#define RUNES_STEP 19
 
 /* A double stroke with thorns on one side, pointing back along the stroke. */
 static void thorn_line(struct canvas *c, int x0, int y0, int x1, int y1, uint32_t seed, int side) {
@@ -137,77 +131,49 @@ static void thorn_line(struct canvas *c, int x0, int y0, int x1, int y1, uint32_
     for (int k = 3 + rint_(&r, 0, 1); k < n - 2; k += rint_(&r, 4, 6)) {
         int x = iround(x0 + (x1 - x0) * (float)k / n), y = iround(y0 + (y1 - y0) * (float)k / n);
         int s = chance(&r, 70) ? side : -side;
-        line(c, x, y, iround(x + s * nx * 3.0f - ux * 2.0f), iround(y + s * ny * 3.0f - uy * 2.0f), 1);
+        line(c, x, y, iround(x + s * nx * 3.4f - ux * 2.2f), iround(y + s * ny * 3.4f - uy * 2.2f), 1);
     }
 }
 
 static void letter_d(struct canvas *c, int ox, int oy, uint32_t seed) {
-    thorn_line(c, ox + 3, oy - 1, ox + 3, oy + 17, seed, 1);
-    thorn_line(c, ox + 4, oy, ox + 21, oy + 8, seed + 1, -1);
-    thorn_line(c, ox + 21, oy + 8, ox + 4, oy + 16, seed + 2, -1);
-    put(c, ox + 2, oy - 2, 1);
-    put(c, ox + 5, oy + 18, 1);
-    put(c, ox + 23, oy + 8, 1);
-    put(c, ox + 24, oy + 8, 1);
+    thorn_line(c, ox + 3, oy - 2, ox + 3, oy + 19, seed, 1);
+    thorn_line(c, ox + 4, oy, ox + 20, oy + 8, seed + 1, -1);
+    thorn_line(c, ox + 20, oy + 9, ox + 4, oy + 17, seed + 2, -1);
+    put(c, ox + 2, oy - 3, 1);
+    put(c, ox + 5, oy + 20, 1);
+    put(c, ox + 6, oy + 21, 1);
+    put(c, ox + 22, oy + 8, 1);
 }
 
 static void letter_i(struct canvas *c, int ox, int oy, uint32_t seed) {
-    thorn_line(c, ox + 11, oy - 1, ox + 11, oy + 17, seed, 1);
-    thorn_line(c, ox + 11, oy - 1, ox + 11, oy + 17, seed + 5, -1);
-    static const int8_t tips[][2] = {{-1, -1}, {-2, -2}, {2, -1}, {3, -2}};
-    for (unsigned i = 0; i < 4; i++) {
-        put(c, ox + 11 + tips[i][0], oy - 1 + tips[i][1], 1);
-        put(c, ox + 11 + tips[i][0], oy + 18 - tips[i][1], 1);
-    }
+    thorn_line(c, ox + 10, oy - 2, ox + 10, oy + 19, seed, 1);
+    thorn_line(c, ox + 10, oy - 2, ox + 10, oy + 19, seed + 5, -1);
+    static const int8_t tips[][2] = {{-1, -3}, {-2, -4}, {2, -3}, {3, -4},
+                                     {-1, 20}, {-2, 21}, {2, 20}, {3, 21}};
+    for (unsigned i = 0; i < sizeof(tips) / sizeof(tips[0]); i++)
+        put(c, ox + 10 + tips[i][0], oy + tips[i][1], 1);
 }
 
 static void letter_o(struct canvas *c, int ox, int oy, uint32_t seed) {
-    int cx = ox + 12, cy = oy + 8;
-    int px[4] = {cx, cx + 11, cx, cx - 11}, py[4] = {cy - 8, cy, cy + 8, cy};
+    int cx = ox + 11, cy = oy + 8;
+    int px[4] = {cx, cx + 10, cx, cx - 10}, py[4] = {cy - 10, cy, cy + 10, cy};
     for (int i = 0; i < 4; i++)
         thorn_line(c, px[i], py[i], px[(i + 1) % 4], py[(i + 1) % 4], seed + i, -1);
-    put(c, cx, cy - 10, 1);
-    put(c, cx, cy + 10, 1);
-    put(c, cx + 1, cy - 11, 1);
-    put(c, cx - 1, cy + 11, 1);
+    put(c, cx, cy - 12, 1);
+    put(c, cx, cy + 12, 1);
+    put(c, cx + 1, cy - 13, 1);
+    put(c, cx - 1, cy + 13, 1);
 }
 
-static const char *const WORD_D[] = {"#####.", "##..##", "##..##", "##..##", "##..##",
-                                     "##..##", "##..##", "##..##", "##..##", "#####."};
-static const char *const WORD_I[] = {"######", "..##..", "..##..", "..##..", "..##..",
-                                     "..##..", "..##..", "..##..", "..##..", "######"};
-static const char *const WORD_O[] = {".####.", "##..##", "##..##", "##..##", "##..##",
-                                     "##..##", "##..##", "##..##", "##..##", ".####."};
-
+#define LOGO_Y 36
 static struct canvas logo;
-static int logo_style;
 
-static void build_logo(int style) {
-    logo_style = style;
+static void build_logo(void) {
     memset(&logo, 0, sizeof logo);
-    if (style == DIOD_LOGO_WORD) { /* the word in the digit weight */
-        const char *const *word[4] = {WORD_D, WORD_I, WORD_O, WORD_D};
-        for (int i = 0; i < 4; i++)
-            sprite(&logo, 2 + 7 * i, 80, word[i], 10, 1);
-        return;
-    }
-    if (style == DIOD_LOGO_COLUMN) { /* the same letters stacked, a thorned knot between */
-        const char *const *word[4] = {WORD_D, WORD_I, WORD_O, WORD_D};
-        for (int i = 0; i < 4; i++) {
-            int y = 62 + i * 13;
-            for (int j = 0; j < 10; j++)
-                for (int k = 0; k < 6; k++)
-                    if (word[i][j][k] == '#') {
-                        put(&logo, 10 + 2 * k, y + j, 1);
-                        put(&logo, 11 + 2 * k, y + j, 1);
-                    }
-        }
-        return;
-    }
-    letter_d(&logo, 3, RUNES_TOP, 0);
-    letter_i(&logo, 3, RUNES_TOP + RUNES_STEP, 10);
-    letter_o(&logo, 3, RUNES_TOP + 2 * RUNES_STEP, 20);
-    letter_d(&logo, 3, RUNES_TOP + 3 * RUNES_STEP, 30);
+    letter_d(&logo, 4, LOGO_Y, 0);
+    letter_i(&logo, 4, LOGO_Y + 23, 10);
+    letter_o(&logo, 4, LOGO_Y + 47, 20);
+    letter_d(&logo, 4, LOGO_Y + 69, 30);
 }
 
 /* ------------------------------------------------------------------ roots */
@@ -380,17 +346,35 @@ static const char *const BIG[13][BIG_H] = {
 
 static void big_glyph(struct canvas *c, int x, int y, int g) { sprite(c, x, y, BIG[g], BIG_H, 1); }
 
-/* Battery level in big digits, then % or a charging bolt. */
-static void big_number_row(struct canvas *c, int y, int level, bool charging) {
-    int g[4], n = 0;
+static const char *const CHECK[] = {"........#", ".......##", "......##.", "##...##..", ".##.##...", "..###....",
+                                     "...#....."};
+static const char *const CROSS[] = {"##....##", "###..###", ".######.", "..####..", "..####..", ".######.",
+                                     "###..###", "##....##"};
+
+/* Battery level in big digits, then % or a charging bolt. link: -1 none (left half),
+ * else the right half's link to the left: the left half's check, or its cross blinking. */
+static void big_number_row(struct canvas *c, int y, int level, bool charging, int link, uint32_t clock) {
+    int g[5], n = 0;
     if (level >= 100) { g[n++] = 1; g[n++] = 0; g[n++] = 0; }
     else if (level >= 10) { g[n++] = level / 10; g[n++] = level % 10; }
     else g[n++] = level;
-    if (charging) g[n++] = BIG_BOLT;
-    else if (level < 100) g[n++] = BIG_PCT;
-    int x = (W - (n * (BIG_W + 1) - 1) + 1) / 2;
+    if (link < 0) {
+        if (charging) g[n++] = BIG_BOLT;
+        else if (level < 100) g[n++] = BIG_PCT;
+    } else if (charging && n < 3) {
+        g[n++] = BIG_BOLT; /* the right half drops %, its link mark sits there */
+    }
+    int digits_w = n * (BIG_W + 1) - 1;
+    int gap = 2, mark_w = 9;
+    int w = digits_w + (link >= 0 ? gap + mark_w : 0);
+    int x = (W - w + 1) / 2;
     for (int i = 0; i < n; i++, x += BIG_W + 1)
         big_glyph(c, x, y, g[i]);
+    int mx = x - 1 + gap;
+    if (link > 0)
+        sprite(c, mx, y + 2, CHECK, 7, 1);
+    else if (link == 0 && clock / 250 % 2 == 0)
+        sprite(c, mx, y + 1, CROSS, 8, 1);
 }
 
 /* ------------------------------------------------------------------ low battery */
@@ -423,7 +407,7 @@ static void putm(struct canvas *c, int x, int y) {
     put(c, W - 1 - x, y, 1);
 }
 
-static void battery(struct canvas *c, int y, int level, bool charging, uint32_t clock, bool low) {
+static void battery(struct canvas *c, int y, int level, bool charging, uint32_t clock, bool low, int link) {
     /* body, mirror symmetric: knotted corners, thorns, a rune cap at both ends */
     for (int x = 4; x < W / 2; x++) {
         putm(c, x, y);
@@ -456,7 +440,7 @@ static void battery(struct canvas *c, int y, int level, bool charging, uint32_t 
             cell(c, cx, cy, 0);
     }
 
-    big_number_row(c, y + 15, level, charging);
+    big_number_row(c, y + 15, level, charging, link, clock);
     if (low)
         crack(c, y);
 }
@@ -465,11 +449,6 @@ static const char *const BT_ICON[] = {"...##...", "...###..", "...##.#.", "#..##
                                       "..####..", ".#.##.#.", "#..##..#", "...##.#.", "...###..", "...##..."};
 static const char *const USB_ICON[] = {"...#...", "..###..", "...#..#", "#..#.##", "##.#..#",
                                        "#..#.#.", ".#.##..", "..##...", "...#...", "..###.."};
-static const char *const CHECK[] = {"........#", ".......##", "......##.", "##...##..", ".##.##...", "..###....",
-                                     "...#....."};
-static const char *const CROSS[] = {"##....##", "###..###", ".######.", "..####..", "..####..", ".######.",
-                                     "###..###", "##....##"};
-
 static void output_block(struct canvas *c, int y, const struct diod_view *v) {
     if (v->usb) {
         sprite(c, 3, y, USB_ICON, 10, 1);
@@ -592,22 +571,6 @@ static void mods_block(struct canvas *c, int y, uint8_t mods) {
                 if (icons[k][j][i] == '#')
                     put(c, xs[k] + 1 + i, y + 2 + j, on ? 0 : 1);
     }
-}
-
-/* ------------------------------------------------------------------ connection row */
-
-static const char *const ARROW_L[] = {".....#", "....##", "...###", "..####", ".#####",
-                                      ".#####", "..####", "...###", "....##", ".....#"};
-
-/* The right half: the same row as the left, with an arrow to the left half
- * where the left shows its profile. */
-static void peer_block(struct canvas *c, int y, const struct diod_view *v) {
-    sprite(c, 1, y, BT_ICON, 12, 1);
-    sprite(c, 12, y + 1, ARROW_L, 10, 1);
-    if (v->linked)
-        sprite(c, 21, y + 3, CHECK, 7, 1);
-    else if (v->clock_ms / 250 % 2 == 0)
-        sprite(c, 22, y + 2, CROSS, 8, 1);
 }
 
 /* ------------------------------------------------------------------ statistics */
@@ -1014,7 +977,7 @@ static int robot_refresh_ms(const struct diod_view *v) {
 
 static int stubs_top(const struct diod_view *v) {
     if (!v->central)
-        return logo_style == DIOD_LOGO_RUNES ? H : STUBS_TOP_RIGHT; /* the runes reach the edge */
+        return H; /* the logo reaches the bottom edge */
     return v->show_wpm ? STUBS_TOP : STUBS_TOP_NO_WPM;
 }
 
@@ -1034,9 +997,6 @@ static void body(struct canvas *c, const struct diod_view *v) {
         else
             mods_block(c, MODS_Y, v->mods);
     } else {
-        peer_block(c, CONN_Y, v);
-        if (logo_style != DIOD_LOGO_RUNES)
-            thorn_rule(c, RULE2, 1024);
         for (int i = 0; i < W * H; i++)
             if (logo.px[i])
                 c->px[i] = 1;
@@ -1045,7 +1005,7 @@ static void body(struct canvas *c, const struct diod_view *v) {
 }
 
 static void top(struct canvas *c, const struct diod_view *v) {
-    battery(c, BAT_Y, v->battery, v->charging, v->clock_ms, is_low(v));
+    battery(c, BAT_Y, v->battery, v->charging, v->clock_ms, is_low(v), v->central ? -1 : v->linked);
 }
 
 /* Body or stats page, sliding: the page drops in from above the old body dithering away. */
@@ -1079,7 +1039,8 @@ static void lower_part(struct canvas *c, const struct diod_view *v) {
 
 static void main_screen(struct canvas *c, const struct diod_view *v) {
     top(c, v);
-    thorn_rule(c, RULE1, 1024);
+    if (v->central)
+        thorn_rule(c, RULE1, 1024); /* on the right the logo follows straight on */
     lower_part(c, v);
 }
 
@@ -1263,7 +1224,6 @@ static bool boot(struct canvas *c, const struct diod_view *v) {
     f -= WITHER;
     if (logo_on) {
         if (f < LOGO_HOLD + SPARK) {
-            draw_roots(c, 255, stubs_top(v));
             draw_logo_over(c, 0);
             if (f >= LOGO_HOLD && (f - LOGO_HOLD) % 2 == 0)
                 for (int y = 0; y < H; y++)
@@ -1283,14 +1243,17 @@ static bool boot(struct canvas *c, const struct diod_view *v) {
         memset(&rest, 0, sizeof rest);
         top(&head, v);
         blit(c, &head, 0, -24 * (1024 - e) / 1024, 0, H);
-        thorn_rule(c, RULE1, e);
         body(&rest, v);
-        int mid = logo_on ? 45 : 70, reach = (logo_on ? 20 : 70) * e / 1024;
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                if (rest.px[y * W + x] &&
-                    (iabs(y - mid) <= reach || y >= stubs_top(v) || (logo_on && logo.px[y * W + x])))
-                    put(c, x, y, 1);
+        if (logo_on) {
+            blit(c, &rest, 0, 0, 0, H);
+        } else {
+            thorn_rule(c, RULE1, e);
+            int mid = 70, reach = 70 * e / 1024;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    if (rest.px[y * W + x] && (iabs(y - mid) <= reach || y >= stubs_top(v)))
+                        put(c, x, y, 1);
+        }
         return true;
     }
     return false;
@@ -1298,8 +1261,8 @@ static bool boot(struct canvas *c, const struct diod_view *v) {
 
 /* ------------------------------------------------------------------ api */
 
-void diod_init(int logo_style) {
-    build_logo(logo_style);
+void diod_init(void) {
+    build_logo();
     grow_roots();
 }
 

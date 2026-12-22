@@ -20,21 +20,6 @@ config DIOD_UI_BOOT_ANIMATION
     bool "Roots boot animation"
     default y
 
-choice DIOD_UI_LOGO
-    prompt "Lettering on the right half"
-    default DIOD_UI_LOGO_RUNES
-
-config DIOD_UI_LOGO_RUNES
-    bool "Thorned letters stacked down the half"
-
-config DIOD_UI_LOGO_COLUMN
-    bool "DIOD in the digit font, stacked"
-
-config DIOD_UI_LOGO_WORD
-    bool "DIOD in the digit font, across"
-
-endchoice
-
 config DIOD_UI_SCREENSAVER
     bool "Roots overgrow the screen while no key is pressed"
     default y

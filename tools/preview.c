@@ -26,7 +26,7 @@ static struct diod_view right(void) {
 }
 
 int main(void) {
-    diod_init(DIOD_LOGO_RUNES);
+    diod_init();
     for (int i = 0; i < DIOD_WPM_SAMPLES; i++) hist[i] = (uint8_t)(50 + 35 * ((i * 7) % 11) / 10 - (i % 5) * 6);
     struct diod_view v;
     v = left(); frame("left-base", &v);

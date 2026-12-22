@@ -52,12 +52,9 @@ struct diod_view {
     uint32_t eclipse_ms; /* since the eclipse started; large when none */
 };
 
-#define DIOD_LOGO_RUNES 0 /* the thorned letters stacked down the right half */
-#define DIOD_LOGO_WORD 1  /* DIOD in the digit font, across */
-#define DIOD_LOGO_COLUMN 2 /* DIOD in the digit font, stacked and doubled in width */
 
 /* Precompute the roots and the logo. Call once before rendering. */
-void diod_init(int logo_style);
+void diod_init(void);
 /* Draw upright on a 32x128 portrait canvas, turned by `rotation` (0, 90 or 270)
  * into a w x h buffer. fb[y * w + x] = 1 for a lit pixel. */
 void diod_render(uint8_t *fb, int w, int h, int rotation, const struct diod_view *v);

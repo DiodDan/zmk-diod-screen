@@ -63,14 +63,6 @@ LOG_MODULE_REGISTER(diod_ui, CONFIG_ZMK_LOG_LEVEL);
 #define ROTATION 90
 #endif
 
-#if IS_ENABLED(CONFIG_DIOD_UI_LOGO_WORD)
-#define LOGO_STYLE DIOD_LOGO_WORD
-#elif IS_ENABLED(CONFIG_DIOD_UI_LOGO_COLUMN)
-#define LOGO_STYLE DIOD_LOGO_COLUMN
-#else
-#define LOGO_STYLE DIOD_LOGO_RUNES
-#endif
-
 #if IS_ENABLED(CONFIG_DIOD_UI_SCREENSAVER)
 #define SAVER_MS (CONFIG_DIOD_UI_SCREENSAVER_SEC * 1000)
 #else
@@ -311,7 +303,7 @@ void diod_ui_command(uint8_t command) {
 }
 
 lv_obj_t *zmk_display_status_screen(void) {
-    diod_init(LOGO_STYLE);
+    diod_init();
     started_at = k_uptime_get();
     screen = lv_obj_create(NULL);
     lv_obj_set_style_pad_all(screen, 0, LV_PART_MAIN);
