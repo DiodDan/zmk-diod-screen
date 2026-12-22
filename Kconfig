@@ -20,6 +20,60 @@ config DIOD_UI_BOOT_ANIMATION
     bool "Roots boot animation"
     default y
 
+choice DIOD_UI_LOGO
+    prompt "Lettering on the right half"
+    default DIOD_UI_LOGO_RUNES
+
+config DIOD_UI_LOGO_RUNES
+    bool "Thorned letters stacked down the half"
+
+config DIOD_UI_LOGO_COLUMN
+    bool "DIOD in the digit font, stacked"
+
+config DIOD_UI_LOGO_WORD
+    bool "DIOD in the digit font, across"
+
+endchoice
+
+config DIOD_UI_SCREENSAVER
+    bool "Roots overgrow the screen while no key is pressed"
+    default y
+
+config DIOD_UI_SCREENSAVER_SEC
+    int "Seconds without a key press before the roots start"
+    depends on DIOD_UI_SCREENSAVER
+    default 60
+    help
+      Keep it under CONFIG_ZMK_IDLE_TIMEOUT, or the display is off before it starts.
+
+config DIOD_UI_LOW_BATTERY
+    bool "Cracked, blinking battery when the charge is low"
+    default y
+
+config DIOD_UI_LOW_BATTERY_LEVEL
+    int "Low charge, percent"
+    depends on DIOD_UI_LOW_BATTERY
+    range 1 50
+    default 15
+
+config DIOD_UI_MASCOT
+    bool "Forest robot on the left half, toggled with &diod DIOD_MASCOT"
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    default y
+
+config DIOD_UI_MASCOT_DEFAULT_ON
+    bool "Show the robot until it is first toggled"
+    depends on DIOD_UI_MASCOT
+    default y
+
+config DIOD_UI_STATS
+    bool "Key press statistics page, opened with &diod DIOD_STATS"
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    default y
+    help
+      Counts presses in RAM. The all-time total is written to flash only when
+      the keyboard goes idle, and only if it changed (needs CONFIG_SETTINGS).
+
 choice DIOD_UI_ROTATION
     prompt "Which edge of the 128x32 display is the top of the vertical screen"
     default DIOD_UI_ROTATE_270
@@ -39,3 +93,11 @@ endif
 choice ZMK_DISPLAY_WORK_QUEUE
     default ZMK_DISPLAY_WORK_QUEUE_DEDICATED if DIOD_UI
 endchoice
+
+DT_COMPAT_ZMK_BEHAVIOR_DIOD := zmk,behavior-diod
+
+config ZMK_BEHAVIOR_DIOD
+    bool
+    default $(dt_compat_enabled,$(DT_COMPAT_ZMK_BEHAVIOR_DIOD))
+    help
+      The &diod behavior. Built on both halves: the central forwards it.

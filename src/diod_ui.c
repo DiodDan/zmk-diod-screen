@@ -14,6 +14,11 @@
 #include <zmk/event_manager.h>
 #include <zmk/activity.h>
 #include <zmk/events/activity_state_changed.h>
+#include <zmk/events/position_state_changed.h>
+#include <dt-bindings/zmk/diod.h>
+#if IS_ENABLED(CONFIG_SETTINGS)
+#include <zephyr/settings/settings.h>
+#endif
 
 #if IS_ENABLED(CONFIG_ZMK_BATTERY_REPORTING)
 #include <zmk/battery.h>
@@ -48,6 +53,7 @@
 #endif
 
 #include "diod_render.h"
+#include "diod_ui.h"
 
 LOG_MODULE_REGISTER(diod_ui, CONFIG_ZMK_LOG_LEVEL);
 
@@ -57,7 +63,31 @@ LOG_MODULE_REGISTER(diod_ui, CONFIG_ZMK_LOG_LEVEL);
 #define ROTATION 90
 #endif
 
+#if IS_ENABLED(CONFIG_DIOD_UI_LOGO_WORD)
+#define LOGO_STYLE DIOD_LOGO_WORD
+#elif IS_ENABLED(CONFIG_DIOD_UI_LOGO_COLUMN)
+#define LOGO_STYLE DIOD_LOGO_COLUMN
+#else
+#define LOGO_STYLE DIOD_LOGO_RUNES
+#endif
+
+#if IS_ENABLED(CONFIG_DIOD_UI_SCREENSAVER)
+#define SAVER_MS (CONFIG_DIOD_UI_SCREENSAVER_SEC * 1000)
+#else
+#define SAVER_MS 0
+#endif
+#if IS_ENABLED(CONFIG_DIOD_UI_LOW_BATTERY)
+#define LOW_LEVEL CONFIG_DIOD_UI_LOW_BATTERY_LEVEL
+#else
+#define LOW_LEVEL 0
+#endif
+#define MASCOT_ON (CENTRAL && IS_ENABLED(CONFIG_DIOD_UI_MASCOT))
+#define STATS_ON (CENTRAL && IS_ENABLED(CONFIG_DIOD_UI_STATS))
+#define SAVE_ON IS_ENABLED(CONFIG_SETTINGS)
+
 #define MAX_PIXELS (DIOD_W * DIOD_H)
+#define FAR_PAST (-10000000LL)
+#define RATE_SLOTS 8
 
 static struct k_spinlock lock;
 static struct {
@@ -71,7 +101,20 @@ static struct {
     uint8_t hist[DIOD_WPM_SAMPLES];
     bool linked;
     bool awake;
-} st = {.battery = 100, .layer_at = -1000000, .awake = true};
+    /* activity */
+    int64_t key_at, gap;
+    int64_t presses[RATE_SLOTS];
+    uint8_t press_i;
+    int64_t conn_at;
+    uint16_t saver_left;
+    /* extras */
+    bool mascot;
+    bool stats;
+    int64_t stats_at, eclipse_at;
+    uint32_t session, total, saved_total;
+} st = {.battery = 100, .layer_at = FAR_PAST, .awake = true, .key_at = 0, .conn_at = FAR_PAST,
+        .stats_at = FAR_PAST, .eclipse_at = FAR_PAST,
+        .mascot = IS_ENABLED(CONFIG_DIOD_UI_MASCOT_DEFAULT_ON)};
 
 static int64_t started_at;
 static lv_obj_t *screen, *canvas;
@@ -119,6 +162,21 @@ static struct diod_view snapshot(bool *awake) {
     memcpy(hist, st.hist, sizeof hist);
     v.wpm_hist = hist;
     v.linked = st.linked;
+    v.idle_ms = (uint32_t)MIN(now - st.key_at, 10000000);
+    v.gap_ms = (uint32_t)MIN(st.gap, 10000000);
+    for (int i = 0; i < RATE_SLOTS; i++)
+        if (now - st.presses[i] < 1000)
+            v.rate++;
+    v.conn_ms = (uint32_t)MIN(now - st.conn_at, 10000000);
+    v.saver_ms = SAVER_MS;
+    v.saver_left = st.saver_left;
+    v.low_level = LOW_LEVEL;
+    v.mascot = MASCOT_ON && st.mascot;
+    v.stats = STATS_ON && st.stats;
+    v.stats_ms = (uint32_t)MIN(now - st.stats_at, 10000000);
+    v.session = st.session;
+    v.total = st.total;
+    v.eclipse_ms = (uint32_t)MIN(now - st.eclipse_at, 10000000);
     *awake = st.awake;
     k_spin_unlock(&lock, key);
 #if CENTRAL && !IS_ENABLED(CONFIG_DIOD_UI_WPM)
@@ -182,8 +240,78 @@ static void refresh(struct k_work *work) {
         k_work_reschedule_for_queue(zmk_display_work_q(), &refresh_work, K_MSEC(next));
 }
 
+/* ------------------------------------------------------------------ settings */
+
+#if SAVE_ON && CENTRAL
+static void save(struct k_work *work) {
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    bool mascot = st.mascot;
+    uint32_t total = st.total;
+    bool total_changed = total != st.saved_total;
+    k_spin_unlock(&lock, key);
+#if MASCOT_ON
+    settings_save_one("diod/mascot", &mascot, sizeof mascot);
+#endif
+#if STATS_ON
+    if (total_changed && settings_save_one("diod/total", &total, sizeof total) == 0) {
+        key = k_spin_lock(&lock);
+        st.saved_total = total;
+        k_spin_unlock(&lock, key);
+    }
+#endif
+    ARG_UNUSED(mascot);
+    ARG_UNUSED(total_changed);
+}
+static K_WORK_DELAYABLE_DEFINE(save_work, save);
+
+static int diod_settings_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg) {
+    const char *next;
+    if (settings_name_steq(name, "mascot", &next) && !next && len == sizeof(bool)) {
+        bool m;
+        if (read_cb(cb_arg, &m, sizeof m) == sizeof m)
+            st.mascot = m;
+        return 0;
+    }
+    if (settings_name_steq(name, "total", &next) && !next && len == sizeof(uint32_t)) {
+        uint32_t t;
+        if (read_cb(cb_arg, &t, sizeof t) == sizeof t)
+            st.total = st.saved_total = t + st.session;
+        return 0;
+    }
+    return -ENOENT;
+}
+SETTINGS_STATIC_HANDLER_DEFINE(diod_ui, "diod", NULL, diod_settings_set, NULL, NULL);
+#endif
+
+/* ------------------------------------------------------------------ &diod */
+
+void diod_ui_command(uint8_t command) {
+    int64_t now = k_uptime_get();
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    switch (command) {
+    case DIOD_MASCOT:
+        st.mascot = !st.mascot;
+        break;
+    case DIOD_STATS:
+        st.stats = !st.stats;
+        st.stats_at = now - (now - st.stats_at < 320 ? 320 - (now - st.stats_at) : 0);
+        break;
+    case DIOD_ECLIPSE:
+        st.eclipse_at = now;
+        break;
+    default:
+        break;
+    }
+    k_spin_unlock(&lock, key);
+#if SAVE_ON && CENTRAL && MASCOT_ON
+    if (command == DIOD_MASCOT)
+        k_work_reschedule(&save_work, K_SECONDS(3));
+#endif
+    kick();
+}
+
 lv_obj_t *zmk_display_status_screen(void) {
-    diod_init();
+    diod_init(LOGO_STYLE);
     started_at = k_uptime_get();
     screen = lv_obj_create(NULL);
     lv_obj_set_style_pad_all(screen, 0, LV_PART_MAIN);
@@ -222,6 +350,8 @@ static void read_output(void) {
     bonded = !zmk_ble_active_profile_is_open();
 #endif
     k_spinlock_key_t key = k_spin_lock(&lock);
+    if (connected && !st.connected && !usb)
+        st.conn_at = k_uptime_get();
     st.usb = usb;
     st.profile = profile;
     st.connected = connected;
@@ -241,6 +371,32 @@ static void read_layer(void) {
 }
 #endif
 
+/* A key went down on this half (central: on either half). Counts it, and wakes
+ * the screen only when something on it reacts to the press. */
+static void key_pressed(void) {
+    int64_t now = k_uptime_get();
+    bool redraw;
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    int64_t idle = now - st.key_at;
+    st.gap = idle;
+    st.key_at = now;
+    st.presses[st.press_i] = now;
+    st.press_i = (st.press_i + 1) % RATE_SLOTS;
+    st.session++;
+    st.total++;
+    if (SAVER_MS && idle >= SAVER_MS) {
+        int64_t t = idle - SAVER_MS;
+        st.saver_left = t >= 30000 ? 1024 : (uint16_t)(t * 1024 / 30000);
+    } else {
+        st.saver_left = 0;
+    }
+    redraw = st.saver_left || (MASCOT_ON && st.mascot && idle >= 700) || (STATS_ON && st.stats) ||
+             (MASCOT_ON && st.mascot && idle < 700);
+    k_spin_unlock(&lock, key);
+    if (redraw)
+        kick();
+}
+
 static int diod_ui_listener(const zmk_event_t *eh) {
     const struct zmk_activity_state_changed *act = as_zmk_activity_state_changed(eh);
     if (act) {
@@ -249,6 +405,16 @@ static int diod_ui_listener(const zmk_event_t *eh) {
         k_spin_unlock(&lock, key);
         if (act->state == ZMK_ACTIVITY_ACTIVE)
             kick();
+#if SAVE_ON && CENTRAL && STATS_ON
+        else /* the keyboard went idle: keep the count, if it moved */
+            k_work_reschedule(&save_work, K_NO_WAIT);
+#endif
+        return ZMK_EV_EVENT_BUBBLE;
+    }
+    const struct zmk_position_state_changed *pos = as_zmk_position_state_changed(eh);
+    if (pos) {
+        if (pos->state)
+            key_pressed();
         return ZMK_EV_EVENT_BUBBLE;
     }
 #if CENTRAL
@@ -283,6 +449,8 @@ static int diod_ui_listener(const zmk_event_t *eh) {
 #else
     bool linked = zmk_split_bt_peripheral_is_connected();
     k_spinlock_key_t key = k_spin_lock(&lock);
+    if (linked && !st.linked)
+        st.conn_at = k_uptime_get();
     st.linked = linked;
     k_spin_unlock(&lock, key);
 #endif
@@ -293,6 +461,7 @@ static int diod_ui_listener(const zmk_event_t *eh) {
 
 ZMK_LISTENER(diod_ui, diod_ui_listener);
 ZMK_SUBSCRIPTION(diod_ui, zmk_activity_state_changed);
+ZMK_SUBSCRIPTION(diod_ui, zmk_position_state_changed);
 #if IS_ENABLED(CONFIG_ZMK_BATTERY_REPORTING)
 ZMK_SUBSCRIPTION(diod_ui, zmk_battery_state_changed);
 #endif
@@ -321,7 +490,8 @@ static void initial_state(struct k_work *work) {
     read_layer();
     k_spinlock_key_t key = k_spin_lock(&lock);
     st.prev_layer = st.layer;
-    st.layer_at = -1000000;
+    st.layer_at = FAR_PAST;
+    st.conn_at = FAR_PAST; /* no wave for the connection made at power-on */
     k_spin_unlock(&lock, key);
 #else
     bool linked = zmk_split_bt_peripheral_is_connected();

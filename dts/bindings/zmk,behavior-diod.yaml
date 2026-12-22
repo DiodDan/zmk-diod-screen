@@ -1,0 +1,9 @@
+description: |
+  &diod <command>: control the DIOD status screen from the keymap.
+  DIOD_MASCOT toggles the forest robot, DIOD_STATS the statistics page,
+  DIOD_ECLIPSE plays the eclipse on both halves. Define it once:
+    behaviors { diod: diod { compatible = "zmk,behavior-diod"; #binding-cells = <1>; }; };
+
+compatible: "zmk,behavior-diod"
+
+include: one_param.yaml

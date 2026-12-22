@@ -65,8 +65,12 @@ def gif(columns, path, k=4):
 gif([seq('seq-bootL-'), seq('seq-bootR-')], out / 'boot.gif')
 gif([seq('seq-layers-')], out / 'layers.gif', k=5)
 gif([seq('seq-mods-')], out / 'mods.gif', k=5)
+gif([seq('seq-robot-')], out / 'robot.gif', k=5)
+gif([seq('seq-stats-')], out / 'stats.gif', k=5)
+gif([seq('seq-saverL-'), seq('seq-saverR-')], out / 'screensaver.gif')
+gif([seq('seq-eclipseL-'), seq('seq-eclipseR-')], out / 'eclipse.gif')
 if docs:
     (root / 'docs').mkdir(exist_ok=True)
-    for n in ('montage.png', 'boot.gif', 'layers.gif', 'mods.gif'):
+    for n in ('montage.png', 'boot.gif', 'layers.gif', 'mods.gif', 'robot.gif', 'stats.gif', 'screensaver.gif', 'eclipse.gif'):
         shutil.copy(out / n, root / 'docs' / n)
 print('wrote', out)
