@@ -1,0 +1,4 @@
+name: zmk-diod-screen
+build:
+  cmake: .
+  kconfig: Kconfig

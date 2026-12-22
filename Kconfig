@@ -1,0 +1,41 @@
+config DIOD_UI
+    bool "DIOD status screen on the OLED"
+    depends on ZMK_DISPLAY && ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
+    default y
+    select LV_USE_CANVAS
+    imply LV_USE_THEME_MONO
+    help
+      Vertical 32x128 status screen: thorned battery, output, layer sigil
+      (left half) or the DIOD logo (right half), with a roots boot animation.
+
+if DIOD_UI
+
+config DIOD_UI_WPM
+    bool "Typing speed graph on the left (central) half"
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    default y
+    select ZMK_WPM
+
+config DIOD_UI_BOOT_ANIMATION
+    bool "Roots boot animation"
+    default y
+
+choice DIOD_UI_ROTATION
+    prompt "Which edge of the 128x32 display is the top of the vertical screen"
+    default DIOD_UI_ROTATE_270
+
+config DIOD_UI_ROTATE_270
+    bool "Right edge (Corne v3, checked on hardware)"
+
+config DIOD_UI_ROTATE_90
+    bool "Left edge"
+
+endchoice
+
+endif
+
+# Draw on ZMK's dedicated display thread, never on the system work queue that
+# scans keys and talks to the other half.
+choice ZMK_DISPLAY_WORK_QUEUE
+    default ZMK_DISPLAY_WORK_QUEUE_DEDICATED if DIOD_UI
+endchoice
